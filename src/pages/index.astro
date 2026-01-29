@@ -1,11 +1,140 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
+import Layout from "../layouts/Layout.astro";
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+interface Dolar {
+  casa: string;
+  compra: number;
+  venta: number;
+  nombre?: string;
+  moneda?: string;
+  fechaActualizacion?: string;
+}
+
+let dolares: Dolar[] = [];
+let error = false;
+
+try {
+  const res = await fetch("https://dolarapi.com/v1/dolares");
+  if (!res.ok) throw new Error("Error en API");
+  dolares = await res.json();
+
+  if (!Array.isArray(dolares)) throw new Error("Formato inválido");
+} catch (e) {
+  console.error(e);
+  error = true;
+}
+
+// Buscamos con tipado seguro
+const blue = dolares.find((d: Dolar) => d.casa === "blue");
+const oficial = dolares.find((d: Dolar) => d.casa === "oficial");
+const mep = dolares.find((d: Dolar) => d.casa === "bolsa");
+const ccl = dolares.find((d: Dolar) => d.casa === "contadoconliqui");
+
+const hasData = blue && oficial && mep && ccl;
+
+let brechaBlue = 0;
+if (hasData && oficial.venta > 0) {
+  brechaBlue = Math.round(((blue.venta - oficial.venta) / oficial.venta) * 100);
+}
+
+const formatARS = (num: number) =>
+  num.toLocaleString("es-AR", { minimumFractionDigits: 0 });
+
+let recomendacion = "Cargando cotizaciones...";
+if (hasData) {
+  if (blue.venta < mep.venta && brechaBlue < 15) {
+    recomendacion = "Hoy conviene Blue para efectivo en mano (brecha baja).";
+  } else if (mep.venta < ccl.venta) {
+    recomendacion = "MEP suele ser buena opción para transferencias sin cepo.";
+  } else {
+    recomendacion = "CCL está más alto: revisá si necesitás liquidez rápida.";
+  }
+}
 ---
 
 <Layout>
-	<Welcome />
+  <div>
+    <h1
+      class="font-unbounded text-center xl:text-7xl lg:text-5xl text-4xl font-bold mb-8"
+    >
+      Te decimos <span class="text-purple-950">qué dólar comprar hoy</span>
+    </h1>
+
+    {
+      error || !hasData ? (
+        <div class="text-center text-red-600 bg-red-50 p-6 rounded-lg">
+          <p>
+            No pudimos cargar las cotizaciones en este momento. Intentá
+            refrescar la página.
+          </p>
+          <p class="text-sm mt-2">
+            Datos de DolarApi.com – fuente confiable pero temporalmente
+            indisponible.
+          </p>
+        </div>
+      ) : (
+        <div class="dolar-dashboard bg-white shadow-lg rounded-xl p-8 max-w-4xl mx-auto">
+          <h2 class="text-2xl font-bold mb-6 text-center">
+            Cotizaciones Hoy –{" "}
+            {new Date().toLocaleDateString("es-AR", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            })}
+          </h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-gray-50 p-4 rounded-lg text-center">
+              <strong class="block text-lg">Dólar Oficial</strong>
+              <p class="text-2xl font-semibold">
+                Venta: ${formatARS(oficial.venta)}
+              </p>
+              <p class="text-sm text-gray-600">
+                Compra: ${formatARS(oficial.compra)}
+              </p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-lg text-center relative">
+              <strong class="block text-lg">Dólar Blue</strong>
+              <p class="text-2xl font-semibold">
+                Venta: ${formatARS(blue.venta)}
+              </p>
+              <p class="text-sm text-gray-600">
+                Compra: ${formatARS(blue.compra)}
+              </p>
+              <span class="bg-red-400 py-1 px-2 rounded-full text-xs font-medium text-amber-50">
+                {brechaBlue}% brecha
+              </span>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-lg text-center">
+              <strong class="block text-lg">Dólar MEP</strong>
+              <p class="text-2xl font-semibold">
+                Venta: ${formatARS(mep.venta)}
+              </p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-lg text-center">
+              <strong class="block text-lg">Dólar CCL</strong>
+              <p class="text-2xl font-semibold">
+                Venta: ${formatARS(ccl.venta)}
+              </p>
+            </div>
+          </div>
+
+          <p class="recomendacion text-center text-xl font-medium text-purple-800 bg-purple-50 p-6 rounded-lg">
+            {recomendacion}
+          </p>
+
+          <p class="text-center text-sm text-gray-500 mt-6">
+            Datos de{" "}
+            <a href="https://dolarapi.com" class="underline">
+              DolarApi.com
+            </a>{" "}
+            – No es asesoramiento financiero. Actualizado en tiempo real.
+          </p>
+        </div>
+      )
+    }
+  </div>
 </Layout>
